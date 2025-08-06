@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>TradingView v5 Chart</title>
+  <script src="static/lightweight-charts.standalone.production.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: #1e1e1e;
+    }
+    #container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    #legend {
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      z-index: 10;
+      font-family: sans-serif;
+      font-size: 13px;
+      color: #d1d4dc;
+      background-color: rgba(30, 30, 30, 0.7);
+      padding: 4px 10px;
+      border-radius: 4px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+<div id="container">
+  <div id="legend">Loading...</div>
+</div>
+<script>
+  const {
+    createChart,
+    CandlestickSeries,
+    LineSeries,
+    HistogramSeries
+  } = LightweightCharts;
+
+  const container = document.getElementById('container');
+  const legend = document.getElementById('legend');
+
+  const chart = createChart(container, {
+    layout: {
+      background: { type: 'solid', color: '#1e1e1e' },
+      textColor: '#d1d4dc',
+      panes: {
+        separatorColor: '#555',
+        separatorHoverColor: '#888',
+        enableResize: true,
+      }
+    },
+    grid: {
+      vertLines: { color: '#2B2B43' },
+      horzLines: { color: '#2B2B43' }
+    },
+    crosshair: {
+      mode: 1
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    chart.resize(container.clientWidth, container.clientHeight);
+  });
+
+  window.seriesMap = {};
+  window.volumeSeriesMap = {};
+  let mainSeries = null;
+  const symbolName = 'TEST';
+
+  function createSeries(type, id, options = {}, paneIndex) {
+    const series = chart.addSeries(type, options, paneIndex);
+    window.seriesMap[id] = series;
+    return series;
+  }
+
+  window.setCandlestickSeries = function (id, data, options = {}) {
+    const hasVolume = data.some(bar => 'volume' in bar);
+
+    const series = createSeries(CandlestickSeries, id, {
+      upColor: '#26a69a',
+      downColor: '#ef5350',
+      wickUpColor: '#26a69a',
+      wickDownColor: '#ef5350',
+      borderVisible: false,
+      ...options
+    });
+
+    series.setData(data);
+    mainSeries = series;
+
+    if (hasVolume) {
+      const volumeSeries = createSeries(HistogramSeries, id + "_volume", {
+        priceFormat: { type: 'volume' },
+        priceScaleId: '',
+      });
+
+      volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+
+      const volumeData = data.map(bar => ({
+        time: bar.time,
+        value: bar.volume,
+        color: bar.close >= bar.open
+          ? 'rgba(38, 166, 154, 0.6)'
+          : 'rgba(239, 83, 80, 0.6)'
+      }));
+
+      volumeSeries.setData(volumeData);
+      window.volumeSeriesMap[id] = volumeSeries;
+    }
+
+    chart.timeScale().fitContent();
+  };
+
+  window.setLineSeries = function (id, data, options = {}, paneIndex = 0) {
+    const series = createSeries(LineSeries, id, {
+      color: '#ffcc00',
+      lineWidth: 2,
+      ...options
+    }, paneIndex);
+    series.setData(data);
+    chart.timeScale().fitContent();
+  };
+
+  window.updateSeries = function (id, bar, historical = false) {
+    const series = window.seriesMap[id];
+    if (series) {
+      series.update(bar, historical);
+    }
+
+    if (bar.volume !== undefined && window.volumeSeriesMap[id]) {
+      window.volumeSeriesMap[id].update({
+        time: bar.time,
+        value: bar.volume,
+        color: bar.close >= bar.open
+          ? 'rgba(38, 166, 154, 0.6)'
+          : 'rgba(239, 83, 80, 0.6)'
+      });
+    }
+  };
+
+  window.createIndicatorPane = function (id, height = 100) {
+    const index = chart.panes().length;
+    chart.panes()[index - 1].setHeight(1 - height);
+    const pane = chart.panes()[index];
+    pane.setHeight(height);
+    return index;
+  };
+
+  chart.subscribeCrosshairMove(param => {
+    if (!param?.time || !mainSeries) {
+      legend.innerHTML = symbolName;
+      return;
+    }
+
+    const point = param.seriesData.get(mainSeries);
+    if (!point) return;
+
+    const { open, high, low, close } = point;
+    const parts = [
+      symbolName,
+      `O: ${open?.toFixed(2) ?? '-'}`,
+      `H: ${high?.toFixed(2) ?? '-'}`,
+      `L: ${low?.toFixed(2) ?? '-'}`,
+      `C: ${close?.toFixed(2) ?? '-'}`
+    ];
+
+    const volume = param.seriesData.get(window.volumeSeriesMap["candles"]);
+    if (volume?.value !== undefined) {
+      parts.push(`V: ${volume.value}`);
+    }
+
+    legend.innerHTML = parts.join(' &nbsp;&nbsp; ');
+  });
+</script>
+</body>
+</html>

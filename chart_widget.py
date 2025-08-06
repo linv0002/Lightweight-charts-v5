@@ -33,11 +33,12 @@ class ChartWidget(QWidget):
         js = f'setCandlestickSeries("{series_id}", {json.dumps(data)}, {json.dumps(options or {})});'
         self._run_js(js)
 
-    def set_line_series(self, series_id, data, options=None, pane_index=0):
+    def set_line_series(self, series_id, data, options=None, pane_index=0, legend=None):
         if not self._ready:
-            QTimer.singleShot(200, lambda: self.set_line_series(series_id, data, options, pane_index))
+            QTimer.singleShot(200, lambda: self.set_line_series(series_id, data, options, pane_index, legend))
             return
-        js = f'setLineSeries("{series_id}", {json.dumps(data)}, {json.dumps(options or {})}, {pane_index});'
+        legend_js = f'"{legend}"' if legend else 'null'
+        js = f'setLineSeries("{series_id}", {json.dumps(data)}, {json.dumps(options or {})}, {pane_index}, {legend_js});'
         self._run_js(js)
 
     def update_series(self, series_id, bar, historical=False):

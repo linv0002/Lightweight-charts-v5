@@ -31,9 +31,10 @@ def load_initial_data():
     ]
 
     chart.set_candlestick_series("candles", candles)
-    chart.set_line_series("ma_line", line, {"color": "yellow"})
+    chart.set_line_series("ma_line", line, {"color": "yellow"}, legend="ma_line")
     chart.create_indicator_pane("rsi_pane", 0.25)
-    chart.set_line_series("rsi_line", rsi, {"color": "orange"}, pane_index=1)
+    chart.set_line_series("rsi_line", rsi, {"color": "orange"}, pane_index=1, legend="RSI")
+
 
     simulate_updates()
 

@@ -30,15 +30,18 @@
       background-color: rgba(30, 30, 30, 0.7);
       padding: 4px 10px;
       border-radius: 4px;
-      pointer-events: none;
-    }
-
-    .legend-line {
-      margin-bottom: 4px;
     }
 
     .legend-label {
-      margin-right: 12px;
+      display: flex;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .legend-eye {
+      margin-left: 6px;
+      cursor: pointer;
+      user-select: none;
     }
   </style>
 </head>
@@ -46,7 +49,7 @@
   <div id="container">
     <div id="legend">
       <div id="legend-main" class="legend-line">Loading...</div>
-      <div id="legend-indicators" class="legend-line"></div>
+      <div id="legend-indicators"></div>
     </div>
   </div>
 
@@ -55,7 +58,7 @@
       createChart,
       CandlestickSeries,
       LineSeries,
-      HistogramSeries
+      HistogramSeries,
     } = LightweightCharts;
 
     const container = document.getElementById('container');
@@ -82,7 +85,7 @@
     let mainSeries = null;
     const seriesMap = {};
     const volumeSeriesMap = {};
-    const indicatorLegendMap = {}; // id -> { label, color, series }
+    const indicatorLegendMap = {};
 
     function createSeries(type, id, options = {}, paneIndex = 0) {
       const series = chart.addSeries(type, options, paneIndex);
@@ -141,7 +144,8 @@
         indicatorLegendMap[id] = {
           label: legendLabel,
           color: options.color || '#ffffff',
-          series: series
+          series: series,
+          visible: true
         };
       }
     }
@@ -163,70 +167,87 @@
       }
     }
 
-    function createIndicatorPane(id, height = 0.25) {
-      const index = chart.panes().length;
-      chart.panes()[index - 1].setHeight(1 - height);
+    function setPaneHeight(paneIndex, proportion) {
+      const panes = chart.panes();
+      if (paneIndex >= panes.length) {
+        console.warn(`Pane ${paneIndex} does not exist yet.`);
+        return;
+      }
+      const containerHeight = container.clientHeight;
+      const px = Math.round(proportion * containerHeight);
+      panes[paneIndex].setHeight(px);
+    }
 
-      const pane = chart.panes()[index];
-      pane.setHeight(height);
-      return index;
+    function drawIndicatorLegends(seriesData) {
+      legendIndicators.innerHTML = '';
+      for (const [id, { label, color, series, visible }] of Object.entries(indicatorLegendMap)) {
+        const data = seriesData.get(series);
+        const value = data?.value !== undefined ? data.value.toFixed(2) : 'NA';
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'legend-label';
+        wrapper.style.color = color;
+
+        const text = document.createElement('span');
+        text.textContent = `${label}: ${value}`;
+
+        const eye = document.createElement('span');
+        eye.innerHTML = visible ? '👁' : '🚫';
+        eye.className = 'legend-eye';
+        eye.onclick = () => {
+          const newVisible = !visible;
+          series.applyOptions({ visible: newVisible });
+          indicatorLegendMap[id].visible = newVisible;
+          drawIndicatorLegends(seriesData);
+        };
+
+        wrapper.appendChild(text);
+        wrapper.appendChild(eye);
+        legendIndicators.appendChild(wrapper);
+      }
     }
 
     chart.subscribeCrosshairMove(param => {
-      if (!param?.time || !mainSeries) {
-        legendMain.innerHTML = 'TEST';
-        legendIndicators.innerHTML = '';
+      const isValid = param?.time && mainSeries;
+      const seriesData = param?.seriesData || new Map();
+
+      if (!isValid) {
+        legendMain.innerHTML = 'O: NA &nbsp;&nbsp; H: NA &nbsp;&nbsp; L: NA &nbsp;&nbsp; C: NA';
+        drawIndicatorLegends(new Map());
         return;
       }
 
-      const point = param.seriesData.get(mainSeries);
+      const point = seriesData.get(mainSeries);
       if (!point) return;
 
       const { open, high, low, close } = point;
       const parts = [
-        'TEST',
-        `O: ${open?.toFixed(2) ?? '-'}`,
-        `H: ${high?.toFixed(2) ?? '-'}`,
-        `L: ${low?.toFixed(2) ?? '-'}`,
-        `C: ${close?.toFixed(2) ?? '-'}`
+        `O: ${open?.toFixed(2) ?? 'NA'}`,
+        `H: ${high?.toFixed(2) ?? 'NA'}`,
+        `L: ${low?.toFixed(2) ?? 'NA'}`,
+        `C: ${close?.toFixed(2) ?? 'NA'}`
       ];
 
-      const volume = param.seriesData.get(volumeSeriesMap["candles"]);
+      const volume = seriesData.get(volumeSeriesMap["candles"]);
       if (volume?.value !== undefined) {
         parts.push(`V: ${volume.value}`);
       }
 
       legendMain.innerHTML = parts.join(' &nbsp;&nbsp; ');
-
-      // Indicator values
-      legendIndicators.innerHTML = '';
-    for (const [id, { label, color, series }] of Object.entries(indicatorLegendMap)) {
-      const data = param.seriesData.get(series);
-      const value = data?.value !== undefined ? data.value.toFixed(2) : '-';
-
-      const line = document.createElement('div');
-      line.className = 'legend-label';
-      line.style.color = color;
-      line.innerText = `${label}: ${value}`;
-      legendIndicators.appendChild(line);
-    }
-
+      drawIndicatorLegends(seriesData);
     });
 
-    // ✅ RESIZE FIX
     function resizeChart() {
       chart.resize(container.clientWidth, container.clientHeight);
     }
     window.addEventListener('resize', resizeChart);
-
-    const resizeObserver = new ResizeObserver(resizeChart);
-    resizeObserver.observe(container);
+    new ResizeObserver(resizeChart).observe(container);
 
     // Expose to Python
     window.setCandlestickSeries = setCandlestickSeries;
     window.setLineSeries = setLineSeries;
     window.updateSeries = updateSeries;
-    window.createIndicatorPane = createIndicatorPane;
+    window.setPaneHeight = setPaneHeight;
   </script>
 </body>
 </html>

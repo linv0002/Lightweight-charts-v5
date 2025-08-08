@@ -1,7 +1,9 @@
 import os
 import json
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QSizePolicy
-from PyQt5.QtWebEngineWidgets import QWebEngineView
+from PyQt5.QtWidgets import QWidget, QVBoxLayout, QSizePolicy, QShortcut
+from PyQt5.QtGui import QKeySequence
+from PyQt5.QtWebEngineWidgets import QWebEngineView, QWebEnginePage, QWebEngineSettings
+from PyQt5.QtWebChannel import QWebChannel
 from PyQt5.QtCore import QUrl, QTimer
 
 
@@ -19,6 +21,26 @@ class ChartWidget(QWidget):
         self.view.load(QUrl.fromLocalFile(html_path))
         self._ready = False
         QTimer.singleShot(1000, self.mark_ready)
+
+        # ✅ Enable DevTools
+        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute(16), True)
+
+        # ✅ Shortcut to open DevTools
+        shortcut = QShortcut(QKeySequence("Ctrl+Shift+I"), self)
+        shortcut.activated.connect(self.show_devtools)
+
+        # ✅ Persistent reference to DevTools
+        self.devtools_view = None
+
+    def show_devtools(self):
+        if self.devtools_view is None:
+            self.devtools_view = QWebEngineView()
+            devtools_page = QWebEnginePage(self.view.page().profile())
+            self.devtools_view.setPage(devtools_page)
+            self.view.page().setDevToolsPage(devtools_page)
+            self.devtools_view.setWindowTitle("DevTools")
+            self.devtools_view.resize(1200, 800)
+        self.devtools_view.show()
 
     def mark_ready(self):
         self._ready = True
@@ -48,9 +70,16 @@ class ChartWidget(QWidget):
         js = f'updateSeries("{series_id}", {json.dumps(bar)}, {str(historical).lower()});'
         self._run_js(js)
 
-    def create_indicator_pane(self, indicator_id, height=0.25):
+    def create_indicator_pane(self, indicator_id):
         if not self._ready:
-            QTimer.singleShot(200, lambda: self.create_indicator_pane(indicator_id, height))
+            QTimer.singleShot(200, lambda: self.create_indicator_pane(indicator_id))
             return
-        js = f'createIndicatorPane("{indicator_id}", {height});'
+        js = f'createIndicatorPane("{indicator_id}");'
+        self._run_js(js)
+
+    def set_pane_height(self, pane_index, height):
+        if not self._ready:
+            QTimer.singleShot(200, lambda: self.set_pane_height(pane_index, height))
+            return
+        js = f'setPaneHeight({pane_index}, {height});'
         self._run_js(js)
